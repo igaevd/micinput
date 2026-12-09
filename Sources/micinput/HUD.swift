@@ -1,4 +1,5 @@
 import AppKit
+import MicinputCore
 import SwiftUI
 
 /// The pop-up that appears for a few seconds whenever micinput switches the microphone.
@@ -24,8 +25,11 @@ final class HUD {
         return panel
     }()
     private var dismissal: Task<Void, Never>?
+    /// Called once the pop-up has faded out.
+    var onHidden: () -> Void = {}
+    private(set) var isVisible = false
 
-    func show(_ event: Override) {
+    func show(_ event: HUDEvent) {
         // Appear where the user is looking: on the screen that has the pointer.
         let pointer = NSEvent.mouseLocation
         guard let material = panel.contentView as? NSVisualEffectView,
@@ -41,6 +45,7 @@ final class HUD {
                            y: screen.visibleFrame.maxY - size.height - 12,
                            width: size.width, height: size.height)
 
+        isVisible = true
         if !panel.isVisible {
             // Drop in from just above the resting position.
             panel.alphaValue = 0
@@ -64,19 +69,22 @@ final class HUD {
                 panel.animator().alphaValue = 0
             }
             // A newer pop-up may have taken over while this one was fading out.
-            if !Task.isCancelled { panel.orderOut(nil) }
+            guard !Task.isCancelled else { return }
+            panel.orderOut(nil)
+            self.isVisible = false
+            self.onHidden()
         }
     }
 }
 
 private struct HUDView: View {
-    let event: Override
+    let event: HUDEvent
     // Plain colors rather than semantic ones: the material's vibrancy would otherwise restyle them.
     private let dimmed = Color.white.opacity(0.62)
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: DeviceRef(event.output).symbol(mic: false))
+            Image(systemName: event.kind == .paused ? "pause.circle" : event.output.symbol(mic: false))
                 .font(.system(size: 20, weight: .medium))
                 .foregroundStyle(.white)
                 .frame(width: 30)
@@ -84,17 +92,22 @@ private struct HUDView: View {
                 Text("micinput")
                     .font(.subheadline)
                     .foregroundStyle(dimmed)
+                if event.kind == .paused {
+                    Text("Something else keeps changing the microphone. Paused for 10 s.")
+                        .foregroundStyle(.white)
+                } else {
                 HStack(spacing: 6) {
                     if let from = event.from {
-                        Text(from.name)
+                        Text(from)
                             .foregroundStyle(dimmed)
                         Image(systemName: "arrow.right")
                             .font(.caption.weight(.bold))
                             .foregroundStyle(dimmed)
                     }
-                    Text(event.to.name)
+                    Text(event.to)
                         .fontWeight(.semibold)
                         .foregroundStyle(.white)
+                }
                 }
             }
         }

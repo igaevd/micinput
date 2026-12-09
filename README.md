@@ -23,7 +23,8 @@ Tell micinput once which microphone goes with which device. Whenever macOS switc
 - **One rule per device.** AirPods → desk mic. Laptop speakers → built-in mic. Devices are remembered while they're away.
 - **Made for docks.** Desk mic unplugged? micinput uses the fallback you chose, or leaves things alone.
 - **Safe by default.** It only ever picks a microphone you chose yourself. No rule, no change.
-- **Out of the way.** No Dock icon, no menu bar icon. Starts at login and idles at about 10 MB of memory and 0% CPU.
+- **Out of the way.** No Dock icon, no menu bar icon. A tiny helper with no UI frameworks keeps the rules: it starts at login and idles at about 3.5 MB of memory and 0% CPU. The settings app only runs while its window or pop-up is on screen.
+- **Knows when to stop.** If another app keeps switching the microphone back, micinput pauses, says so in the pop-up, and tries again a few seconds later.
 - **Private.** No permissions, no network, no analytics.
 
 ## Install
@@ -42,7 +43,7 @@ cd micinput
 ./build.sh install
 ```
 
-Then pick a microphone for each device, turn on **Override microphone** and close the window. micinput keeps working in the background; open the app again any time to change the rules.
+Then pick a microphone for each device and turn on **Override microphone**. That starts the background helper and adds it to Login Items (macOS may ask you to allow it). Close the window; the helper keeps working. Turning the switch off stops the helper and removes it from Login Items.
 
 ## License
 

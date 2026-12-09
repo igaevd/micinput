@@ -23,14 +23,21 @@ fi
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$(swift build -c release $ARCHS --show-bin-path)/micinput" "$APP/Contents/MacOS/"
+BIN="$(swift build -c release $ARCHS --show-bin-path)"
+mkdir -p "$APP/Contents/Library/LaunchAgents"
+cp "$BIN/micinput" "$BIN/micinputd" "$APP/Contents/MacOS/"
 cp Support/Info.plist "$APP/Contents/"
 cp Support/AppIcon.icns "$APP/Contents/Resources/"
+cp Support/com.micinput.agent.plist "$APP/Contents/Library/LaunchAgents/"
+# The helper is signed on its own first, then the app around it.
+codesign --force --sign - --identifier com.micinput.agent "$APP/Contents/MacOS/micinputd"
 codesign --force --sign - "$APP"
 echo "Built $APP"
 
 if [ "${1:-}" = install ]; then
   pkill -x micinput || true
+  # launchd restarts a registered helper right away, now from the new copy.
+  pkill -x micinputd || true
   rm -rf /Applications/micinput.app
   cp -R "$APP" /Applications/
   open /Applications/micinput.app

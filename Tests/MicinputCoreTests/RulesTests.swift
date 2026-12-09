@@ -1,5 +1,6 @@
 import Testing
-@testable import micinput
+import Foundation
+@testable import MicinputCore
 
 /// The safe path: micinput only ever picks a microphone that was chosen by hand and is connected right now.
 /// Every other situation must come out as `nil`, meaning "leave the microphone alone".
@@ -59,6 +60,39 @@ struct RulesTests {
         #expect(rules.microphone(whilePlayingThrough: airpods, connected: [airpodsMic, builtIn]) == nil)
         #expect(rules.microphone(whilePlayingThrough: airpods, connected: []) == nil)
     }
+}
+
+/// Standing down when something else keeps switching the microphone back.
+struct LimiterTests {
+    let start = Date(timeIntervalSinceReferenceDate: 0)
+
+    @Test func allowsUpToTheLimitThenStandsDown() {
+        var limiter = SwitchLimiter(limit: 4, window: 10)
+        for second in 0..<4 {
+            let now = start.addingTimeInterval(Double(second))
+            #expect(limiter.allows(at: now))
+            limiter.record(now)
+        }
+        #expect(!limiter.allows(at: start.addingTimeInterval(5)))
+        #expect(limiter.resumes == start.addingTimeInterval(10))
+    }
+
+    @Test func resumesOnceTheOldestSwitchLeavesTheWindow() {
+        var limiter = SwitchLimiter(limit: 4, window: 10)
+        for second in 0..<4 { limiter.record(start.addingTimeInterval(Double(second))) }
+        #expect(limiter.allows(at: start.addingTimeInterval(10)))
+        #expect(limiter.resumes == nil)
+    }
+}
+
+/// The pop-up event survives the trip from the helper to the app.
+@Test func hudEventRoundTripsThroughJSON() throws {
+    let event = HUDEvent(kind: .switched, output: DeviceRef(AudioDevice.fake("AirPods", output: true)),
+                         from: "AirPods Microphone", to: "Jabra")
+    let json = try #require(event.json)
+    let decoded = try #require(HUDEvent(json: json))
+    #expect(decoded.kind == .switched && decoded.from == "AirPods Microphone" && decoded.to == "Jabra")
+    #expect(decoded.output == event.output)
 }
 
 private extension AudioDevice {

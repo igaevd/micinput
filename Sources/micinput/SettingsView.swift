@@ -1,6 +1,7 @@
+import MicinputCore
 import SwiftUI
 
-/// The one and only window: master switch, a microphone per output device, fallback, login item and quit.
+/// The one and only window: master switch, a microphone per output device and the fallback.
 struct SettingsView: View {
     @ObservedObject var store: Store
 
@@ -60,13 +61,23 @@ struct SettingsView: View {
             .disabled(!store.config.enabled)
 
             Section {
-                Toggle("Open at login", isOn: $store.opensAtLogin)
-                LabeledContent {
-                    Button("Quit Completely") { NSApp.terminate(nil) }
-                } label: {
+                if store.helperNeedsApproval {
+                    LabeledContent {
+                        Button("Open Login Items") { store.openLoginItems() }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Allow micinput in Login Items")
+                            Text("macOS is holding the background helper until you allow it.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                } else {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Runs in the background")
-                        Text("Closing this window doesn’t stop it.")
+                        Text(store.config.enabled ? "Runs in the background" : "Not running")
+                        Text(store.config.enabled
+                             ? "A small helper keeps the rules, and starts at login. Closing this window doesn’t stop it."
+                             : "Turn on Override microphone to start the helper and add it to Login Items.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

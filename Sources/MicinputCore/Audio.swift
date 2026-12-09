@@ -2,18 +2,27 @@ import CoreAudio
 import Foundation
 
 /// A connected audio device. One physical device can be an input, an output, or both.
-struct AudioDevice: Identifiable, Hashable {
-    let id: AudioDeviceID
-    let uid: String
-    let name: String
-    let transport: UInt32
-    let isInput: Bool
-    let isOutput: Bool
+public struct AudioDevice: Identifiable, Hashable {
+    public let id: AudioDeviceID
+    public let uid: String
+    public let name: String
+    public let transport: UInt32
+    public let isInput: Bool
+    public let isOutput: Bool
 
-    var isBuiltIn: Bool { transport == kAudioDeviceTransportTypeBuiltIn }
+    public init(id: AudioDeviceID, uid: String, name: String, transport: UInt32, isInput: Bool, isOutput: Bool) {
+        self.id = id
+        self.uid = uid
+        self.name = name
+        self.transport = transport
+        self.isInput = isInput
+        self.isOutput = isOutput
+    }
+
+    public var isBuiltIn: Bool { transport == kAudioDeviceTransportTypeBuiltIn }
 
     /// The connection type, worded like the "Type" column in System Settings › Sound.
-    var kind: String {
+    public var kind: String {
         switch transport {
         case kAudioDeviceTransportTypeBuiltIn: "Built-in"
         case kAudioDeviceTransportTypeUSB: "USB"
@@ -32,11 +41,11 @@ struct AudioDevice: Identifiable, Hashable {
 }
 
 /// Thin wrapper over the few Core Audio calls micinput needs.
-enum Audio {
+public enum Audio {
     private static let system = AudioObjectID(kAudioObjectSystemObject)
 
     /// Every visible device that can be picked as the system input or output.
-    static func devices() -> [AudioDevice] {
+    public static func devices() -> [AudioDevice] {
         var address = address(kAudioHardwarePropertyDevices)
         var size: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return [] }
@@ -56,11 +65,11 @@ enum Audio {
         }
     }
 
-    static var defaultInput: AudioDeviceID { number(system, kAudioHardwarePropertyDefaultInputDevice) }
-    static var defaultOutput: AudioDeviceID { number(system, kAudioHardwarePropertyDefaultOutputDevice) }
+    public static var defaultInput: AudioDeviceID { number(system, kAudioHardwarePropertyDefaultInputDevice) }
+    public static var defaultOutput: AudioDeviceID { number(system, kAudioHardwarePropertyDefaultOutputDevice) }
 
     @discardableResult
-    static func setDefaultInput(_ id: AudioDeviceID) -> Bool {
+    public static func setDefaultInput(_ id: AudioDeviceID) -> Bool {
         var address = address(kAudioHardwarePropertyDefaultInputDevice)
         var id = id
         let size = UInt32(MemoryLayout<AudioDeviceID>.size)
@@ -68,7 +77,7 @@ enum Audio {
     }
 
     /// Calls `handler` on the main queue whenever devices come or go, or the system input/output changes.
-    static func observe(_ handler: @escaping @MainActor () -> Void) {
+    public static func observe(_ handler: @escaping @MainActor () -> Void) {
         for selector in [kAudioHardwarePropertyDevices,
                          kAudioHardwarePropertyDefaultInputDevice,
                          kAudioHardwarePropertyDefaultOutputDevice] {

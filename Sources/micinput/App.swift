@@ -1,8 +1,9 @@
 import AppKit
+import MicinputCore
 import SwiftUI
 
-/// micinput lives in the background with no Dock icon or menu bar item.
-/// Opening the app shows the settings window; closing it leaves the rules running.
+/// The micinput app is only the settings window and the pop-up; the rules run in micinputd.
+/// It runs while one of them is on screen and quits when both are gone.
 @main
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
@@ -18,12 +19,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = makeMenu()
-        store.onOverride = { [hud] in hud.show($0) }
-        store.start()
-        if !launchedInBackground { showWindow() }
+        store.migrate()
+        hud.onHidden = { [weak self] in self?.quitIfIdle() }
+
+        // The helper asks a running app to show the pop-up.
+        DistributedNotificationCenter.default().addObserver(forName: Shared.showHUD, object: nil, queue: .main) {
+            let event = ($0.object as? String).flatMap(HUDEvent.init(json:))
+            MainActor.assumeIsolated { if let event { self.hud.show(event) } }
+        }
+
+        let arguments = CommandLine.arguments
+        if let index = arguments.firstIndex(of: Shared.hudArgument), index + 1 < arguments.count {
+            // Started by the helper just for the pop-up.
+            if let event = HUDEvent(json: arguments[index + 1]) { hud.show(event) } else { NSApp.terminate(nil) }
+        } else if launchedAsLoginItem {
+            // A login item left over from micinput 1.0: migrate() has replaced it, nothing to show.
+            NSApp.terminate(nil)
+        } else {
+            showWindow()
+        }
     }
 
-    /// Opening the app again while it runs in the background brings the window back.
+    /// Opening the app while it shows the pop-up brings up the window.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         showWindow()
         return false
@@ -32,20 +49,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        // The login item may have been changed in System Settings meanwhile.
+        // The helper may have been allowed or turned off in System Settings meanwhile.
         store.objectWillChange.send()
     }
 
     func windowWillClose(_ notification: Notification) {
         window = nil
-        // Hand focus back to the previous app, then leave the Dock.
-        NSApp.hide(nil)
-        NSApp.setActivationPolicy(.accessory)
+        // Let the window finish closing, then quit unless a pop-up is still up.
+        DispatchQueue.main.async { self.quitIfIdle() }
     }
 
-    /// True when macOS started the app as a login item: stay silent, show no window.
-    private var launchedInBackground: Bool {
-        if CommandLine.arguments.contains("--background") { return true }
+    private func quitIfIdle() {
+        if window == nil, !hud.isVisible { NSApp.terminate(nil) }
+    }
+
+    private var launchedAsLoginItem: Bool {
         let event = NSAppleEventManager.shared().currentAppleEvent
         return event?.eventID == kAEOpenApplication
             && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
@@ -53,7 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func showWindow() {
         if window == nil {
-            store.refresh()
+            store.start()
             let content = NSHostingController(rootView: SettingsView(store: store))
             content.sizingOptions = .preferredContentSize
             let window = NSWindow(contentViewController: content)
@@ -71,10 +89,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    @objc private func closeWindow() {
-        window?.performClose(nil)
-    }
-
     private func makeMenu() -> NSMenu {
         let app = NSMenu()
         app.addItem(withTitle: "About micinput",
@@ -82,10 +96,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         app.addItem(.separator())
         app.addItem(withTitle: "Hide micinput", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         app.addItem(.separator())
-        // ⌘Q closes the window like any app, but the rules keep running; ⌥⌘Q really ends the process.
-        app.addItem(withTitle: "Quit micinput", action: #selector(closeWindow), keyEquivalent: "q").target = self
-        app.addItem(withTitle: "Quit Completely", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-            .keyEquivalentModifierMask = [.command, .option]
+        // Quitting only closes the settings; the rules keep running in the helper.
+        app.addItem(withTitle: "Quit micinput", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
         let window = NSMenu(title: "Window")
         window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
